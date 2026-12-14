@@ -1,0 +1,94 @@
+{
+  "repository": "acme-robotics/core",
+  "pull_requests": [
+    {
+      "number": 812,
+      "title": "EXP-200: Stream CSV exports with backpressure",
+      "body": "Resolves EXP-200 timeout on large tenant exports.\n\nCo-authored-by: Beto Silva <beto-s>",
+      "author": "ana-m",
+      "feature_key": "EXP-200",
+      "url": "https://github.com/acme-robotics/core/pull/812",
+      "created_at": "2026-06-03T11:00:00Z"
+    },
+    {
+      "number": 815,
+      "title": "EXP-200: Add chunked buffer pool for export worker",
+      "body": "Follow-up memory optimization for EXP-200.",
+      "author": "beto-s",
+      "feature_key": "EXP-200",
+      "url": "https://github.com/acme-robotics/core/pull/815",
+      "created_at": "2026-06-04T15:30:00Z"
+    },
+    {
+      "number": 820,
+      "title": "EXP-210: Billing webhook retry handler",
+      "body": "Implements retry queue for EXP-210 webhook delivery.",
+      "author": "beto-s",
+      "feature_key": "EXP-210",
+      "url": "https://github.com/acme-robotics/core/pull/820",
+      "created_at": "2026-06-05T12:00:00Z"
+    },
+    {
+      "number": 830,
+      "title": "CORE-901: Refactor storage connection pooling abstraction",
+      "body": "Long-horizon platform reliability refactor; outcome pending over 6 months.",
+      "author": "ana-m",
+      "feature_key": "CORE-901",
+      "url": "https://github.com/acme-robotics/core/pull/830",
+      "created_at": "2026-06-06T09:30:00Z"
+    },
+    {
+      "number": 831,
+      "title": "chore(deps): bump golang.org/x/text",
+      "body": "Automated dependency update.",
+      "author": "dependabot[bot]",
+      "feature_key": "",
+      "url": "https://github.com/acme-robotics/core/pull/831",
+      "created_at": "2026-06-06T10:00:00Z"
+    }
+  ],
+  "reviews": [
+    {
+      "id": "rev-812-carla",
+      "pr_number": 812,
+      "reviewer": "carla-v",
+      "feature_key": "EXP-200",
+      "state": "COMMENTED",
+      "body": "Checked buffer flush path under slow consumer: if client disconnects mid-stream, defer close leaks the pool slot unless wrapped in context cancellation.",
+      "url": "https://github.com/acme-robotics/core/pull/812#pullrequestreview-101",
+      "submitted_at": "2026-06-03T16:10:00Z"
+    },
+    {
+      "id": "rev-815-priya",
+      "pr_number": 815,
+      "reviewer": "priya-m",
+      "feature_key": "EXP-200",
+      "state": "APPROVED",
+      "body": "LGTM",
+      "url": "https://github.com/acme-robotics/core/pull/815#pullrequestreview-102",
+      "submitted_at": "2026-06-04T17:00:00Z"
+    },
+    {
+      "id": "rev-825-tomas",
+      "pr_number": 825,
+      "reviewer": "tomas-qa",
+      "feature_key": "EXP-205",
+      "state": "CHANGES_REQUESTED",
+      "catches_pre_release_bug": true,
+      "body": "Pre-release catch on EXP-205: timezone offset shifts midnight rollover report by 1 day in UTC-5 tenants. Reproducing test attached.",
+      "url": "https://github.com/acme-robotics/core/pull/825#pullrequestreview-103",
+      "submitted_at": "2026-06-05T14:00:00Z"
+    }
+  ],
+  "review_comments": [
+    {
+      "id": "rc-812-carla",
+      "pr_number": 812,
+      "author": "carla-v",
+      "feature_key": "EXP-200",
+      "body": "Suggest extracting streamReader into its own helper so retry and export share the same backpressure bounds without duplicating flush logic.",
+      "url": "https://github.com/acme-robotics/core/pull/812#discussion_r201",
+      "created_at": "2026-06-03T16:12:00Z"
+    }
+  ]
+}
