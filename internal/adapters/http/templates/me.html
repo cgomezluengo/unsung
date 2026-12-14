@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>My Impact &amp; Transparency — Unsung</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1a1f2b; line-height: 1.5; }
+    .watermark { background: #fff4d6; border: 1px solid #d99b26; padding: 0.75rem 1rem; border-radius: 6px; font-weight: 600; margin-bottom: 1.5rem; }
+    .card { border: 1px solid #d9e0ea; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+    .notice { background: #eef6ff; border-left: 4px solid #0f4c81; padding: 0.75rem 1rem; margin-bottom: 1rem; }
+    .annotation { background: #f9fafb; border-left: 3px solid #0f4c81; padding: 0.4rem 0.75rem; margin-top: 0.5rem; }
+    .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.8rem; background: #eef2f7; margin-right: 0.4rem; }
+    nav a { margin-right: 1rem; color: #0f4c81; text-decoration: none; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div class="watermark">{{.Watermark}}</div>
+  <nav><a href="/">People</a><a href="/me">My Transparency (/me)</a></nav>
+  <h1>Employee Transparency Surface: {{.Person.DisplayName}}</h1>
+  <div class="notice">
+    <strong>Purpose Limitation Notice (Delivered {{if .Person.NoticeDeliveredAt}}{{.Person.NoticeDeliveredAt.Format "2006-01-02"}}{{end}}):</strong>
+    {{.Person.NoticeClause}}
+  </div>
+
+  <h2>My Impact Read-out &amp; Un-gated Annotations</h2>
+  {{if .Readout}}
+    {{range .Readout.Claims}}
+    <div class="card">
+      <div><span class="badge">{{.Dimension}}</span> <span class="badge">{{.Status}}</span></div>
+      <p>{{.Statement}}</p>
+      {{range .Annotations}}
+      <div class="annotation"><strong>My annotation:</strong> {{.Body}}</div>
+      {{end}}
+      <form method="post" action="/me/claims/{{.ID}}/annotations" style="margin-top:0.5rem;">
+        <input type="text" name="body" placeholder="Annotate or contest this claim..." required style="width:65%;padding:0.25rem 0.4rem;">
+        <button type="submit">Add annotation</button>
+      </form>
+    </div>
+    {{end}}
+  {{else}}
+    <p>No read-out generated yet.</p>
+  {{end}}
+
+  <h2>Who Viewed My Read-out (Subject-Visible View Log)</h2>
+  {{range .ViewLog}}
+  <div class="card">
+    <code>{{.ActorID}}</code> ({{.ActorRole}}) viewed your read-out at {{.OccurredAt.Format "2006-01-02 15:04:05 UTC"}}
+  </div>
+  {{else}}
+  <p>No one has viewed your read-out yet.</p>
+  {{end}}
+
+  <h2>My Collected Signals</h2>
+  {{range .Signals}}
+  <div class="card">
+    <span class="badge">{{.Source}}</span> <span class="badge">{{.SignalType}}</span>
+    <p>{{.Summary}}</p>
+    <small><a href="{{.SourceRef}}" target="_blank" rel="noopener">{{.SourceRef}}</a></small>
+  </div>
+  {{end}}
+</body>
+</html>

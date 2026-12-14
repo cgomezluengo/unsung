@@ -25,6 +25,7 @@ type Server struct {
 	impact    *services.ImpactEngine
 	feedback  *services.FeedbackService
 	gov       *services.GovernanceService
+	emp       *services.EmployeeService
 	templates *template.Template
 	mux       *http.ServeMux
 }
@@ -38,6 +39,7 @@ func NewServer(store ports.Store, ingest *services.IngestService) *Server {
 		impact:    services.NewImpactEngine(store),
 		feedback:  services.NewFeedbackService(store),
 		gov:       services.NewGovernanceService(store),
+		emp:       services.NewEmployeeService(store),
 		templates: tmpl,
 		mux:       http.NewServeMux(),
 	}
@@ -53,6 +55,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
 	s.mux.HandleFunc("GET /{$}", s.handleHome)
 	s.mux.HandleFunc("GET /persons/{id}", s.handlePersonPage)
+	s.mux.HandleFunc("GET /me", s.handleMePage)
+	s.mux.HandleFunc("POST /me/claims/{id}/annotations", s.handleAnnotateClaimForm)
 	s.mux.HandleFunc("GET /views/team", s.handleTeamViewPage)
 	s.mux.HandleFunc("GET /views/ceo", s.handleCEOViewPage)
 	s.mux.HandleFunc("GET /admin/audit", s.handleAuditPage)
@@ -75,6 +79,12 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/identities", s.handleListIdentities)
 	s.mux.HandleFunc("POST /api/v1/identities/{id}/confirm", s.handleIdentityConfirmAPI)
 	s.mux.HandleFunc("POST /api/v1/identities/{id}/correct", s.handleIdentityCorrectAPI)
+	s.mux.HandleFunc("POST /api/v1/persons/{id}/notice", s.handleDeliverNoticeAPI)
+	s.mux.HandleFunc("GET /api/v1/me/signals", s.handleMeSignalsAPI)
+	s.mux.HandleFunc("GET /api/v1/me/readout", s.handleMeReadoutAPI)
+	s.mux.HandleFunc("GET /api/v1/me/evidence", s.handleMeEvidenceAPI)
+	s.mux.HandleFunc("GET /api/v1/me/view-log", s.handleMeViewLogAPI)
+	s.mux.HandleFunc("POST /api/v1/me/claims/{id}/annotations", s.handleAnnotateClaimAPI)
 
 	// Hard anti-surveillance guardrails enforced as explicit 403 API refusals (ADR-0005 / Issue 10 & 13)
 	s.mux.HandleFunc("POST /api/v1/readouts/{id}/confirm-all", s.handleRefuseBulkConfirm)
@@ -427,6 +437,133 @@ func (s *Server) handleAuditPage(w http.ResponseWriter, r *http.Request) {
 	}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+func (s *Server) meActor(r *http.Request) models.ActorContext {
+	actor := s.actorFromRequest(r)
+	if actor.PersonID == uuid.Nil {
+		if pidStr := r.URL.Query().Get("person_id"); pidStr != "" && (actor.Role == models.RoleCHRO || actor.Role == models.RoleAdmin) {
+			if pid, err := uuid.Parse(pidStr); err == nil {
+				actor.PersonID = pid
+			}
+		}
+		if actor.PersonID == uuid.Nil {
+			actor.PersonID = actor.ActorID
+		}
+	}
+	return actor
+}
+
+func (s *Server) handleDeliverNoticeAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	personID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid person id"})
+		return
+	}
+	if err := s.emp.DeliverNotice(r.Context(), actor, personID, time.Now().UTC()); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "delivered", "clause": models.VerbatimNoticeClause})
+}
+
+func (s *Server) handleMePage(w http.ResponseWriter, r *http.Request) {
+	actor := s.meActor(r)
+	ev, err := s.emp.OwnEvidence(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.templates.ExecuteTemplate(w, "me.html", map[string]any{
+		"Watermark": models.SyntheticWatermark,
+		"Person":    ev["person"],
+		"Signals":   ev["signals"],
+		"Readout":   ev["readout"],
+		"ViewLog":   ev["view_log"],
+	}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleMeSignalsAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.meActor(r)
+	signals, err := s.store.ListSignalsByPerson(r.Context(), actor, actor.PersonID)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"signals": signals})
+}
+
+func (s *Server) handleMeReadoutAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.meActor(r)
+	ro, err := s.store.GetLatestReadout(r.Context(), actor, actor.PersonID)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ro)
+}
+
+func (s *Server) handleMeEvidenceAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.meActor(r)
+	ev, err := s.emp.OwnEvidence(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ev)
+}
+
+func (s *Server) handleMeViewLogAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.meActor(r)
+	logs, err := s.emp.SubjectViewLog(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"view_log": logs})
+}
+
+func (s *Server) handleAnnotateClaimAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.meActor(r)
+	claimID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid claim id"})
+		return
+	}
+	var req struct {
+		Body string `json:"body"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid body"})
+		return
+	}
+	if err := s.emp.AnnotateClaim(r.Context(), actor, claimID, req.Body); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]string{"status": "annotated"})
+}
+
+func (s *Server) handleAnnotateClaimForm(w http.ResponseWriter, r *http.Request) {
+	actor := s.meActor(r)
+	claimID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		http.Error(w, "invalid claim id", http.StatusBadRequest)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+	if err := s.emp.AnnotateClaim(r.Context(), actor, claimID, r.FormValue("body")); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/me", http.StatusSeeOther)
 }
 
 func (s *Server) handleIdentitiesPage(w http.ResponseWriter, r *http.Request) {

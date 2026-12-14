@@ -227,3 +227,76 @@ func TestGovernanceRefusalsAndAggregateViewsHTTP(t *testing.T) {
 		t.Fatalf("expected 403 when CEO requests per-person signals, got %d", ceoPersonRec.Code)
 	}
 }
+
+func TestEmployeeSelfViewEvidenceAndAnnotationsHTTP(t *testing.T) {
+	store := memory.NewStore()
+	ingest := services.NewIngestService(store, 365)
+	ctx := context.Background()
+	sys := models.SystemActor()
+	anaID := uuid.MustParse("11111111-1111-1111-1111-111111111101")
+	priyaID := uuid.MustParse("11111111-1111-1111-1111-111111111104")
+	now := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
+
+	if err := store.UpsertPerson(ctx, sys, models.Person{
+		ID: anaID, DisplayName: "Ana Morales", Role: models.RoleEmployee, TeamID: "core-platform", Status: models.PersonActive,
+		NoticeDeliveredAt: &now, NoticeClause: models.VerbatimNoticeClause,
+	}); err != nil {
+		t.Fatalf("upsert ana: %v", err)
+	}
+	if _, err := ingest.IngestSeedJSON(ctx, sys, []byte(`{
+		"signals": [{
+			"person_id": "11111111-1111-1111-1111-111111111101",
+			"source": "github", "signal_type": "pr_authored", "external_id": "seed-me-1",
+			"source_ref": "https://github/1", "summary": "CSV fix", "feature_key": "EXP-200",
+			"occurred_at": "2026-06-01T10:00:00Z"
+		}]
+	}`)); err != nil {
+		t.Fatalf("ingest: %v", err)
+	}
+	ro, err := services.NewImpactEngine(store).GenerateReadout(ctx, sys, anaID, now.Add(-24*time.Hour), now.Add(24*time.Hour))
+	if err != nil || len(ro.Claims) == 0 {
+		t.Fatalf("generate readout: %v", err)
+	}
+
+	srv := httpadapter.NewServer(store, ingest)
+
+	// Manager views readout -> triggers subject view log entry
+	mgrReq := httptest.NewRequest(http.MethodGet, "/api/v1/persons/"+anaID.String()+"/readout", nil)
+	mgrReq.Header.Set("X-Actor-Role", "manager")
+	mgrReq.Header.Set("X-Actor-Team", "core-platform")
+	mgrReq.Header.Set("X-Actor-ID", priyaID.String())
+	mgrRec := httptest.NewRecorder()
+	srv.ServeHTTP(mgrRec, mgrReq)
+	if mgrRec.Code != http.StatusOK {
+		t.Fatalf("expected manager 200 readout, got %d: %s", mgrRec.Code, mgrRec.Body.String())
+	}
+
+	// Employee posts annotation on /api/v1/me/claims/{id}/annotations
+	annReq := httptest.NewRequest(http.MethodPost, "/api/v1/me/claims/"+ro.Claims[0].ID.String()+"/annotations", strings.NewReader(`{"body":"Paired with Beto on backpressure."}`))
+	annReq.Header.Set("X-Actor-Role", "employee")
+	annReq.Header.Set("X-Actor-ID", anaID.String())
+	annRec := httptest.NewRecorder()
+	srv.ServeHTTP(annRec, annReq)
+	if annRec.Code != http.StatusCreated {
+		t.Fatalf("expected 201 annotation, got %d: %s", annRec.Code, annRec.Body.String())
+	}
+
+	// Employee checks /me HTML + /api/v1/me/view-log + /api/v1/me/evidence
+	meReq := httptest.NewRequest(http.MethodGet, "/me", nil)
+	meReq.Header.Set("X-Actor-Role", "employee")
+	meReq.Header.Set("X-Actor-ID", anaID.String())
+	meRec := httptest.NewRecorder()
+	srv.ServeHTTP(meRec, meReq)
+	if meRec.Code != http.StatusOK || !strings.Contains(meRec.Body.String(), "Paired with Beto") || !strings.Contains(meRec.Body.String(), priyaID.String()) {
+		t.Fatalf("expected /me page with annotation and manager view log, got %d", meRec.Code)
+	}
+
+	evReq := httptest.NewRequest(http.MethodGet, "/api/v1/me/evidence", nil)
+	evReq.Header.Set("X-Actor-Role", "employee")
+	evReq.Header.Set("X-Actor-ID", anaID.String())
+	evRec := httptest.NewRecorder()
+	srv.ServeHTTP(evRec, evReq)
+	if evRec.Code != http.StatusOK || !strings.Contains(evRec.Body.String(), "CSV fix") {
+		t.Fatalf("expected /api/v1/me/evidence to return subject's own evidence, got %d: %s", evRec.Code, evRec.Body.String())
+	}
+}
