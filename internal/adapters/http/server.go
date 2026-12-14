@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/cgomezluengo/unsung/internal/models"
 	"github.com/cgomezluengo/unsung/internal/ports"
@@ -20,6 +21,7 @@ var templateFS embed.FS
 type Server struct {
 	store     ports.Store
 	ingest    *services.IngestService
+	identity  *services.IdentityService
 	templates *template.Template
 	mux       *http.ServeMux
 }
@@ -29,6 +31,7 @@ func NewServer(store ports.Store, ingest *services.IngestService) *Server {
 	s := &Server{
 		store:     store,
 		ingest:    ingest,
+		identity:  services.NewIdentityService(store),
 		templates: tmpl,
 		mux:       http.NewServeMux(),
 	}
@@ -44,8 +47,13 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
 	s.mux.HandleFunc("GET /", s.handleHome)
 	s.mux.HandleFunc("GET /persons/{id}", s.handlePersonPage)
+	s.mux.HandleFunc("GET /admin/identities", s.handleIdentitiesPage)
+	s.mux.HandleFunc("POST /admin/identities/{id}/confirm", s.handleIdentityConfirmForm)
 	s.mux.HandleFunc("GET /api/v1/persons", s.handleListPersons)
 	s.mux.HandleFunc("GET /api/v1/persons/{id}/signals", s.handlePersonSignals)
+	s.mux.HandleFunc("GET /api/v1/identities", s.handleListIdentities)
+	s.mux.HandleFunc("POST /api/v1/identities/{id}/confirm", s.handleIdentityConfirmAPI)
+	s.mux.HandleFunc("POST /api/v1/identities/{id}/correct", s.handleIdentityCorrectAPI)
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -178,6 +186,83 @@ func (s *Server) handlePersonPage(w http.ResponseWriter, r *http.Request) {
 	if err := s.templates.ExecuteTemplate(w, "person.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+func (s *Server) handleIdentitiesPage(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	idents, err := s.identity.List(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	data := map[string]any{
+		"Watermark":  models.SyntheticWatermark,
+		"Actor":      actor,
+		"Identities": idents,
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.templates.ExecuteTemplate(w, "identities.html", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleListIdentities(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	idents, err := s.identity.List(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"identities": idents})
+}
+
+func (s *Server) handleIdentityConfirmForm(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		http.Error(w, "invalid identity id", http.StatusBadRequest)
+		return
+	}
+	if err := s.identity.Confirm(r.Context(), actor, id, time.Now().UTC()); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/admin/identities", http.StatusSeeOther)
+}
+
+func (s *Server) handleIdentityConfirmAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid identity id"})
+		return
+	}
+	if err := s.identity.Confirm(r.Context(), actor, id, time.Now().UTC()); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "confirmed"})
+}
+
+func (s *Server) handleIdentityCorrectAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid identity id"})
+		return
+	}
+	var req struct {
+		PersonID uuid.UUID `json:"person_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.PersonID == uuid.Nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "person_id required"})
+		return
+	}
+	if err := s.identity.Correct(r.Context(), actor, id, req.PersonID, time.Now().UTC()); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "confirmed"})
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

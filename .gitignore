@@ -1,7 +1,7 @@
 # Binaries & build artifacts
 /bin/
 /dist/
-unsung
+/unsung
 *.exe
 *.test
 *.out

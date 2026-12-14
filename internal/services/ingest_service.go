@@ -111,22 +111,9 @@ func (s *IngestService) IngestConnectorFixtures(ctx context.Context, actor model
 		return IngestResult{}, fmt.Errorf("%w: source %s is disabled", models.ErrForbidden, source)
 	}
 
+	identity := NewIdentityService(s.store)
 	resolver := func(src models.SourceName, extID string) (*models.Person, error) {
-		ident, err := s.store.ResolveIdentity(ctx, actor, src, extID)
-		if err != nil {
-			return nil, err
-		}
-		if ident.Status == models.IdentityExcludedBot || ident.Status == models.IdentityExcludedShared {
-			return nil, nil
-		}
-		if ident.Status == models.IdentityPendingReview || ident.PersonID == nil {
-			return nil, models.ErrUnreviewedRoster
-		}
-		p, err := s.store.GetPerson(ctx, actor, *ident.PersonID)
-		if err != nil {
-			return nil, err
-		}
-		return &p, nil
+		return identity.Resolve(ctx, actor, src, extID)
 	}
 
 	out, err := conn.IngestFixtures(ctx, raw, cfg, resolver, s.retentionDays)
