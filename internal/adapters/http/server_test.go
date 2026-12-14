@@ -167,3 +167,63 @@ func TestFeedbackEndpointsAndBulkConfirmRefusal(t *testing.T) {
 		t.Fatalf("expected calibration judgment in response, got %d: %s", calRec.Code, calRec.Body.String())
 	}
 }
+
+func TestGovernanceRefusalsAndAggregateViewsHTTP(t *testing.T) {
+	store := memory.NewStore()
+	ingest := services.NewIngestService(store, 365)
+	ctx := context.Background()
+	sys := models.SystemActor()
+	ceoID := uuid.MustParse("11111111-1111-1111-1111-111111111106")
+	anaID := uuid.MustParse("11111111-1111-1111-1111-111111111101")
+	now := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
+
+	if err := store.UpsertPerson(ctx, sys, models.Person{
+		ID: anaID, DisplayName: "Ana Morales", Role: models.RoleEmployee, TeamID: "core-platform", Status: models.PersonActive,
+		NoticeDeliveredAt: &now, NoticeClause: models.VerbatimNoticeClause,
+	}); err != nil {
+		t.Fatalf("upsert ana: %v", err)
+	}
+	srv := httpadapter.NewServer(store, ingest)
+
+	refusedPaths := []string{
+		"/api/v1/rankings",
+		"/api/v1/leaderboard",
+		"/api/v1/persons/" + anaID.String() + "/export",
+		"/api/v1/readouts/" + uuid.New().String() + "/export",
+		"/api/v1/exports/per-person",
+		"/api/v1/who-to-cut",
+		"/api/v1/expendability",
+		"/api/v1/scores",
+	}
+	for _, p := range refusedPaths {
+		req := httptest.NewRequest(http.MethodGet, p, nil)
+		req.Header.Set("X-Actor-Role", "chro")
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 policy refusal on %s, got %d: %s", p, rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), "policy") {
+			t.Fatalf("expected policy explanation in refusal body for %s: %s", p, rec.Body.String())
+		}
+	}
+
+	// CEO gets 200 on aggregate org view, 403 on individual person signals/readout
+	ceoAggReq := httptest.NewRequest(http.MethodGet, "/api/v1/views/ceo", nil)
+	ceoAggReq.Header.Set("X-Actor-Role", "ceo")
+	ceoAggReq.Header.Set("X-Actor-ID", ceoID.String())
+	ceoAggRec := httptest.NewRecorder()
+	srv.ServeHTTP(ceoAggRec, ceoAggReq)
+	if ceoAggRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 on CEO aggregate view, got %d: %s", ceoAggRec.Code, ceoAggRec.Body.String())
+	}
+
+	ceoPersonReq := httptest.NewRequest(http.MethodGet, "/api/v1/persons/"+anaID.String()+"/signals", nil)
+	ceoPersonReq.Header.Set("X-Actor-Role", "ceo")
+	ceoPersonReq.Header.Set("X-Actor-ID", ceoID.String())
+	ceoPersonRec := httptest.NewRecorder()
+	srv.ServeHTTP(ceoPersonRec, ceoPersonReq)
+	if ceoPersonRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 when CEO requests per-person signals, got %d", ceoPersonRec.Code)
+	}
+}

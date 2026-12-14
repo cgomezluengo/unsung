@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CEO Org Aggregate — Unsung</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1a1f2b; line-height: 1.5; }
+    .watermark { background: #fff4d6; border: 1px solid #d99b26; padding: 0.75rem 1rem; border-radius: 6px; font-weight: 600; margin-bottom: 1.5rem; }
+    .card { border: 1px solid #d9e0ea; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+    .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.8rem; background: #eef2f7; margin-right: 0.4rem; }
+    nav a { margin-right: 1rem; color: #0f4c81; text-decoration: none; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div class="watermark">{{.Watermark}}</div>
+  <nav><a href="/">People</a><a href="/views/ceo">CEO Aggregate</a><a href="/admin/audit">Audit Log</a></nav>
+  <h1>Organization Aggregate View (Aggregate-Only)</h1>
+  <p>Per-person read-outs, rankings, and expendability figures are structurally unavailable in CEO view.</p>
+  <div class="card">
+    <div>Total active contributors: <strong>{{.Org.TotalContributors}}</strong></div>
+    <div>Linked outcomes: <strong>{{.Org.LinkedFeatureCount}}</strong> | Outcome pending units: <strong>{{.Org.OutcomePendingCount}}</strong></div>
+  </div>
+  {{range .Org.Teams}}
+  <div class="card">
+    <h3>Team: {{.TeamID}}</h3>
+    <div>Contributors: {{.ActiveContributors}} | Outcome pending: {{.OutcomePendingCount}}</div>
+    <div>Linked features: {{range .LinkedFeatures}}<span class="badge">{{.}}</span>{{end}}</div>
+  </div>
+  {{end}}
+</body>
+</html>

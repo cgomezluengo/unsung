@@ -24,6 +24,7 @@ type Server struct {
 	identity  *services.IdentityService
 	impact    *services.ImpactEngine
 	feedback  *services.FeedbackService
+	gov       *services.GovernanceService
 	templates *template.Template
 	mux       *http.ServeMux
 }
@@ -36,6 +37,7 @@ func NewServer(store ports.Store, ingest *services.IngestService) *Server {
 		identity:  services.NewIdentityService(store),
 		impact:    services.NewImpactEngine(store),
 		feedback:  services.NewFeedbackService(store),
+		gov:       services.NewGovernanceService(store),
 		templates: tmpl,
 		mux:       http.NewServeMux(),
 	}
@@ -49,8 +51,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) routes() {
 	s.mux.HandleFunc("GET /healthz", s.handleHealth)
-	s.mux.HandleFunc("GET /", s.handleHome)
+	s.mux.HandleFunc("GET /{$}", s.handleHome)
 	s.mux.HandleFunc("GET /persons/{id}", s.handlePersonPage)
+	s.mux.HandleFunc("GET /views/team", s.handleTeamViewPage)
+	s.mux.HandleFunc("GET /views/ceo", s.handleCEOViewPage)
+	s.mux.HandleFunc("GET /admin/audit", s.handleAuditPage)
 	s.mux.HandleFunc("GET /admin/identities", s.handleIdentitiesPage)
 	s.mux.HandleFunc("POST /admin/identities/{id}/confirm", s.handleIdentityConfirmForm)
 	s.mux.HandleFunc("GET /admin/sources", s.handleSourcesPage)
@@ -64,11 +69,28 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/v1/claims/{id}/feedback", s.handleClaimFeedbackAPI)
 	s.mux.HandleFunc("POST /persons/{id}/claims/{claimID}/feedback", s.handleClaimFeedbackForm)
 	s.mux.HandleFunc("GET /api/v1/calibration/judgments", s.handleCalibrationJudgmentsAPI)
-	s.mux.HandleFunc("POST /api/v1/readouts/{id}/confirm-all", s.handleRefuseBulkConfirm)
-	s.mux.HandleFunc("POST /api/v1/readouts/{id}/bulk-confirm", s.handleRefuseBulkConfirm)
+	s.mux.HandleFunc("GET /api/v1/views/team/{teamID}", s.handleTeamViewAPI)
+	s.mux.HandleFunc("GET /api/v1/views/ceo", s.handleCEOViewAPI)
+	s.mux.HandleFunc("GET /api/v1/audit-logs", s.handleAuditLogsAPI)
 	s.mux.HandleFunc("GET /api/v1/identities", s.handleListIdentities)
 	s.mux.HandleFunc("POST /api/v1/identities/{id}/confirm", s.handleIdentityConfirmAPI)
 	s.mux.HandleFunc("POST /api/v1/identities/{id}/correct", s.handleIdentityCorrectAPI)
+
+	// Hard anti-surveillance guardrails enforced as explicit 403 API refusals (ADR-0005 / Issue 10 & 13)
+	s.mux.HandleFunc("POST /api/v1/readouts/{id}/confirm-all", s.handleRefuseBulkConfirm)
+	s.mux.HandleFunc("POST /api/v1/readouts/{id}/bulk-confirm", s.handleRefuseBulkConfirm)
+	for _, path := range []string{
+		"/api/v1/rankings",
+		"/api/v1/leaderboard",
+		"/api/v1/persons/{id}/export",
+		"/api/v1/readouts/{id}/export",
+		"/api/v1/exports/per-person",
+		"/api/v1/who-to-cut",
+		"/api/v1/expendability",
+		"/api/v1/scores",
+	} {
+		s.mux.HandleFunc(path, s.handleAntiSurveillanceRefusal)
+	}
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
@@ -192,8 +214,11 @@ func (s *Server) handlePersonPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var readout *models.ImpactReadout
-	if ro, err := s.store.GetLatestReadout(r.Context(), actor, personID); err == nil {
+	if ro, err := s.gov.ViewReadout(r.Context(), actor, personID, time.Now().UTC()); err == nil {
 		readout = &ro
+	} else if !errors.Is(err, models.ErrNotFound) && !errors.Is(err, models.ErrForbidden) {
+		writeDomainError(w, err)
+		return
 	}
 	data := map[string]any{
 		"Watermark": models.SyntheticWatermark,
@@ -231,7 +256,7 @@ func (s *Server) handleGetReadoutAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid person id"})
 		return
 	}
-	ro, err := s.store.GetLatestReadout(r.Context(), actor, personID)
+	ro, err := s.gov.ViewReadout(r.Context(), actor, personID, time.Now().UTC())
 	if err != nil {
 		writeDomainError(w, err)
 		return
@@ -307,10 +332,101 @@ func (s *Server) handleCalibrationJudgmentsAPI(w http.ResponseWriter, r *http.Re
 
 func (s *Server) handleRefuseBulkConfirm(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusForbidden, map[string]string{
-		"error":   models.ErrPolicyRefusal.Error(),
-		"policy":  "Per-claim human confirmation only (Issue 10 / GDPR Art. 22 / CPRA ADMT). Bulk-confirm does not exist.",
-		"code":    "BULK_CONFIRM_REFUSED",
+		"error":  models.ErrPolicyRefusal.Error(),
+		"policy": "Per-claim human confirmation only (Issue 10 / GDPR Art. 22 / CPRA ADMT). Bulk-confirm does not exist.",
+		"code":   "BULK_CONFIRM_REFUSED",
 	})
+}
+
+func (s *Server) handleAntiSurveillanceRefusal(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusForbidden, map[string]string{
+		"error":  models.ErrPolicyRefusal.Error(),
+		"policy": "Unsung enforces anti-surveillance guardrails as product properties (ADR-0005): no per-person rankings, no leaderboards, no per-person exports, no scores, and no who-to-cut views.",
+		"path":   r.URL.Path,
+		"code":   "ANTI_SURVEILLANCE_REFUSAL",
+	})
+}
+
+func (s *Server) handleTeamViewAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	agg, err := s.gov.GetTeamAggregate(r.Context(), actor, r.PathValue("teamID"))
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, agg)
+}
+
+func (s *Server) handleTeamViewPage(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	teamID := r.URL.Query().Get("team")
+	if teamID == "" {
+		teamID = "core-platform"
+	}
+	agg, err := s.gov.GetTeamAggregate(r.Context(), actor, teamID)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.templates.ExecuteTemplate(w, "team.html", map[string]any{
+		"Watermark": models.SyntheticWatermark,
+		"Aggregate": agg,
+	}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleCEOViewAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	org, err := s.gov.GetOrgAggregate(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, org)
+}
+
+func (s *Server) handleCEOViewPage(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	org, err := s.gov.GetOrgAggregate(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.templates.ExecuteTemplate(w, "ceo.html", map[string]any{
+		"Watermark": models.SyntheticWatermark,
+		"Org":       org,
+	}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleAuditLogsAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	logs, err := s.gov.ListAuditLogs(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"audit_logs": logs})
+}
+
+func (s *Server) handleAuditPage(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	logs, err := s.gov.ListAuditLogs(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.templates.ExecuteTemplate(w, "audit.html", map[string]any{
+		"Watermark": models.SyntheticWatermark,
+		"Logs":      logs,
+	}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
 }
 
 func (s *Server) handleIdentitiesPage(w http.ResponseWriter, r *http.Request) {
