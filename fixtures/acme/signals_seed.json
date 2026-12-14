@@ -1,0 +1,25 @@
+{
+  "signals": [
+    {
+      "person_id": "11111111-1111-1111-1111-111111111101",
+      "source": "github",
+      "signal_type": "pr_authored",
+      "external_id": "seed-gh-pr-801",
+      "source_ref": "https://github.com/acme-robotics/core/pull/801",
+      "summary": "Seed signal: streamlined batch export stream initialization (EXP-200)",
+      "feature_key": "EXP-200",
+      "occurred_at": "2026-06-01T10:15:00Z"
+    },
+    {
+      "person_id": "11111111-1111-1111-1111-111111111103",
+      "source": "github",
+      "signal_type": "review_comment",
+      "external_id": "seed-gh-rev-801",
+      "source_ref": "https://github.com/acme-robotics/core/pull/801#discussion_r1",
+      "summary": "Seed signal: flagged backpressure edge case on large CSV exports (EXP-200)",
+      "feature_key": "EXP-200",
+      "occurred_at": "2026-06-01T14:20:00Z",
+      "metadata": { "substantive_review": true }
+    }
+  ]
+}

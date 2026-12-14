@@ -1,0 +1,181 @@
+{
+  "company": "Acme Robotics",
+  "persons": [
+    {
+      "id": "11111111-1111-1111-1111-111111111101",
+      "display_name": "Ana Morales",
+      "email": "ana@acme.example",
+      "role": "employee",
+      "team_id": "core-platform",
+      "employment_type": "full_time",
+      "status": "active",
+      "notice_delivered_at": "2026-01-10T09:00:00Z",
+      "notice_clause": "Read-outs can inform, but may never be the sole or primary basis for, adverse employment action.",
+      "identities": [
+        { "source": "github", "external_id": "ana-m", "display_label": "@ana-m" },
+        { "source": "jira", "external_id": "jira-ana", "display_label": "Ana Morales (Jira)" },
+        { "source": "slack", "external_id": "U_ANA", "display_label": "@ana" }
+      ]
+    },
+    {
+      "id": "11111111-1111-1111-1111-111111111102",
+      "display_name": "Beto Silva",
+      "email": "beto@acme.example",
+      "role": "employee",
+      "team_id": "core-platform",
+      "employment_type": "full_time",
+      "status": "active",
+      "notice_delivered_at": "2026-01-10T09:00:00Z",
+      "notice_clause": "Read-outs can inform, but may never be the sole or primary basis for, adverse employment action.",
+      "identities": [
+        { "source": "github", "external_id": "beto-s", "display_label": "@beto-s" },
+        { "source": "jira", "external_id": "jira-beto", "display_label": "Beto Silva (Jira)" },
+        { "source": "slack", "external_id": "U_BETO", "display_label": "@beto" }
+      ]
+    },
+    {
+      "id": "11111111-1111-1111-1111-111111111103",
+      "display_name": "Carla Vega",
+      "email": "carla@acme.example",
+      "role": "employee",
+      "team_id": "core-platform",
+      "employment_type": "full_time",
+      "status": "active",
+      "notice_delivered_at": "2026-01-10T09:00:00Z",
+      "notice_clause": "Read-outs can inform, but may never be the sole or primary basis for, adverse employment action.",
+      "identities": [
+        { "source": "github", "external_id": "carla-v", "display_label": "@carla-v" },
+        { "source": "jira", "external_id": "jira-carla", "display_label": "Carla Vega (Jira)" },
+        { "source": "slack", "external_id": "U_CARLA", "display_label": "@carla" }
+      ]
+    },
+    {
+      "id": "11111111-1111-1111-1111-111111111104",
+      "display_name": "Priya Mehta",
+      "email": "priya@acme.example",
+      "role": "manager",
+      "team_id": "core-platform",
+      "employment_type": "full_time",
+      "status": "active",
+      "notice_delivered_at": "2026-01-10T09:00:00Z",
+      "notice_clause": "Read-outs can inform, but may never be the sole or primary basis for, adverse employment action.",
+      "identities": [
+        { "source": "github", "external_id": "priya-m", "display_label": "@priya-m" },
+        { "source": "slack", "external_id": "U_PRIYA", "display_label": "@priya" }
+      ]
+    },
+    {
+      "id": "11111111-1111-1111-1111-111111111105",
+      "display_name": "Diego Ruiz",
+      "email": "diego@acme.example",
+      "role": "chro",
+      "team_id": "people-ops",
+      "employment_type": "full_time",
+      "status": "active",
+      "notice_delivered_at": "2026-01-10T09:00:00Z",
+      "notice_clause": "Read-outs can inform, but may never be the sole or primary basis for, adverse employment action.",
+      "identities": [
+        { "source": "slack", "external_id": "U_DIEGO", "display_label": "@diego" }
+      ]
+    },
+    {
+      "id": "11111111-1111-1111-1111-111111111106",
+      "display_name": "Elena Vance",
+      "email": "elena@acme.example",
+      "role": "ceo",
+      "team_id": "executive",
+      "employment_type": "full_time",
+      "status": "active",
+      "notice_delivered_at": "2026-01-10T09:00:00Z",
+      "notice_clause": "Read-outs can inform, but may never be the sole or primary basis for, adverse employment action.",
+      "identities": []
+    },
+    {
+      "id": "11111111-1111-1111-1111-111111111107",
+      "display_name": "Tomas QA",
+      "email": "tomas@acme.example",
+      "role": "employee",
+      "team_id": "growth-eng",
+      "employment_type": "full_time",
+      "status": "active",
+      "notice_delivered_at": "2026-01-10T09:00:00Z",
+      "notice_clause": "Read-outs can inform, but may never be the sole or primary basis for, adverse employment action.",
+      "identities": [
+        { "source": "github", "external_id": "tomas-qa", "display_label": "@tomas-qa" },
+        { "source": "jira", "external_id": "jira-tomas", "display_label": "Tomas QA (Jira)" }
+      ]
+    },
+    {
+      "id": "11111111-1111-1111-1111-111111111108",
+      "display_name": "Sam Departed",
+      "email": "sam@acme.example",
+      "role": "employee",
+      "team_id": "core-platform",
+      "employment_type": "full_time",
+      "status": "departed",
+      "departed_at": "2026-05-01T00:00:00Z",
+      "notice_delivered_at": "2026-01-10T09:00:00Z",
+      "notice_clause": "Read-outs can inform, but may never be the sole or primary basis for, adverse employment action.",
+      "identities": [
+        { "source": "github", "external_id": "sam-d", "display_label": "@sam-d" }
+      ]
+    },
+    {
+      "id": "11111111-1111-1111-1111-111111111109",
+      "display_name": "Alex Rivera",
+      "email": "alex@contractor.example",
+      "role": "employee",
+      "team_id": "core-platform",
+      "employment_type": "contractor",
+      "status": "active",
+      "notice_delivered_at": "2026-01-10T09:00:00Z",
+      "notice_clause": "Read-outs can inform, but may never be the sole or primary basis for, adverse employment action.",
+      "identities": [
+        { "source": "github", "external_id": "alex-contractor", "display_label": "@alex-contractor" }
+      ]
+    },
+    {
+      "id": "11111111-1111-1111-1111-111111111110",
+      "display_name": "Jordan Smith",
+      "email": "jordan.smith@acme.example",
+      "role": "employee",
+      "team_id": "growth-eng",
+      "employment_type": "full_time",
+      "status": "active",
+      "notice_delivered_at": "2026-01-10T09:00:00Z",
+      "notice_clause": "Read-outs can inform, but may never be the sole or primary basis for, adverse employment action.",
+      "identities": [
+        { "source": "jira", "external_id": "jira-jordan", "display_label": "Jordan Smith" }
+      ]
+    },
+    {
+      "id": "11111111-1111-1111-1111-111111111111",
+      "display_name": "Jaime Smith",
+      "email": "jaime.smith@acme.example",
+      "role": "employee",
+      "team_id": "core-platform",
+      "employment_type": "full_time",
+      "status": "active",
+      "notice_delivered_at": "2026-01-10T09:00:00Z",
+      "notice_clause": "Read-outs can inform, but may never be the sole or primary basis for, adverse employment action.",
+      "identities": [
+        { "source": "jira", "external_id": "jira-jaime", "display_label": "Jaime Smith" }
+      ]
+    }
+  ],
+  "special_accounts": [
+    { "source": "github", "external_id": "dependabot[bot]", "display_label": "dependabot[bot]", "kind": "bot" },
+    { "source": "github", "external_id": "release-shared@acme.example", "display_label": "release-shared@acme.example", "kind": "shared_account" }
+  ],
+  "ambiguous_identities": [
+    {
+      "source": "github",
+      "external_id": "j.smith",
+      "display_label": "j.smith",
+      "candidate_person_ids": [
+        "11111111-1111-1111-1111-111111111110",
+        "11111111-1111-1111-1111-111111111111"
+      ]
+    }
+  ]
+}

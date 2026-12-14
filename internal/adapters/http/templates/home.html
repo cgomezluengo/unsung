@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Unsung — Fixture MVP</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1a1f2b; line-height: 1.5; }
+    .watermark { background: #fff4d6; border: 1px solid #d99b26; padding: 0.75rem 1rem; border-radius: 6px; font-weight: 600; margin-bottom: 1.5rem; }
+    .card { border: 1px solid #d9e0ea; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+    .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.8rem; background: #eef2f7; }
+    nav a { margin-right: 1rem; color: #0f4c81; text-decoration: none; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div class="watermark">{{.Watermark}}</div>
+  <nav>
+    <a href="/">People</a>
+  </nav>
+  <h1>Unsung — Normalized Signals &amp; Impact</h1>
+  <p>Active role: <span class="badge">{{.Actor.Role}}</span></p>
+  {{range .Persons}}
+  <div class="card">
+    <strong><a href="/persons/{{.ID}}">{{.DisplayName}}</a></strong>
+    <span class="badge">{{.TeamID}}</span>
+    <span class="badge">{{.Role}}</span>
+    <span class="badge">{{.Status}}</span>
+  </div>
+  {{else}}
+  <p>No persons visible for this role.</p>
+  {{end}}
+</body>
+</html>
