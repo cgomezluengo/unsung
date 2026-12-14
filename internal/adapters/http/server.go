@@ -23,6 +23,7 @@ type Server struct {
 	ingest    *services.IngestService
 	identity  *services.IdentityService
 	impact    *services.ImpactEngine
+	feedback  *services.FeedbackService
 	templates *template.Template
 	mux       *http.ServeMux
 }
@@ -34,6 +35,7 @@ func NewServer(store ports.Store, ingest *services.IngestService) *Server {
 		ingest:    ingest,
 		identity:  services.NewIdentityService(store),
 		impact:    services.NewImpactEngine(store),
+		feedback:  services.NewFeedbackService(store),
 		templates: tmpl,
 		mux:       http.NewServeMux(),
 	}
@@ -59,6 +61,11 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/v1/persons/{id}/readouts/generate", s.handleGenerateReadoutAPI)
 	s.mux.HandleFunc("GET /api/v1/persons/{id}/readout", s.handleGetReadoutAPI)
 	s.mux.HandleFunc("GET /api/v1/impact-graph/{featureKey}", s.handleImpactGraphAPI)
+	s.mux.HandleFunc("POST /api/v1/claims/{id}/feedback", s.handleClaimFeedbackAPI)
+	s.mux.HandleFunc("POST /persons/{id}/claims/{claimID}/feedback", s.handleClaimFeedbackForm)
+	s.mux.HandleFunc("GET /api/v1/calibration/judgments", s.handleCalibrationJudgmentsAPI)
+	s.mux.HandleFunc("POST /api/v1/readouts/{id}/confirm-all", s.handleRefuseBulkConfirm)
+	s.mux.HandleFunc("POST /api/v1/readouts/{id}/bulk-confirm", s.handleRefuseBulkConfirm)
 	s.mux.HandleFunc("GET /api/v1/identities", s.handleListIdentities)
 	s.mux.HandleFunc("POST /api/v1/identities/{id}/confirm", s.handleIdentityConfirmAPI)
 	s.mux.HandleFunc("POST /api/v1/identities/{id}/correct", s.handleIdentityCorrectAPI)
@@ -245,6 +252,65 @@ func (s *Server) handleImpactGraphAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, graph)
+}
+
+func (s *Server) handleClaimFeedbackAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	claimID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid claim id"})
+		return
+	}
+	var req struct {
+		Verdict string `json:"verdict"`
+		Reason  string `json:"reason"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		return
+	}
+	if err := s.feedback.RecordFeedback(r.Context(), actor, claimID, req.Verdict, req.Reason); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": req.Verdict})
+}
+
+func (s *Server) handleClaimFeedbackForm(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	personID := r.PathValue("id")
+	claimID, err := uuid.Parse(r.PathValue("claimID"))
+	if err != nil {
+		http.Error(w, "invalid claim id", http.StatusBadRequest)
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+	if err := s.feedback.RecordFeedback(r.Context(), actor, claimID, r.FormValue("verdict"), r.FormValue("reason")); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	http.Redirect(w, r, "/persons/"+personID, http.StatusSeeOther)
+}
+
+func (s *Server) handleCalibrationJudgmentsAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	judgments, err := s.feedback.QueryJudgments(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"judgments": judgments})
+}
+
+func (s *Server) handleRefuseBulkConfirm(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusForbidden, map[string]string{
+		"error":   models.ErrPolicyRefusal.Error(),
+		"policy":  "Per-claim human confirmation only (Issue 10 / GDPR Art. 22 / CPRA ADMT). Bulk-confirm does not exist.",
+		"code":    "BULK_CONFIRM_REFUSED",
+	})
 }
 
 func (s *Server) handleIdentitiesPage(w http.ResponseWriter, r *http.Request) {

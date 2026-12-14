@@ -53,6 +53,17 @@
     {{range .Annotations}}
     <div class="annotation"><strong>Employee annotation:</strong> {{.Body}}</div>
     {{end}}
+    <div style="margin-top:0.6rem; display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+      <form method="post" action="/persons/{{$.Person.ID}}/claims/{{.ID}}/feedback" style="display:inline">
+        <input type="hidden" name="verdict" value="accurate">
+        <button type="submit">Confirm accurate</button>
+      </form>
+      <form method="post" action="/persons/{{$.Person.ID}}/claims/{{.ID}}/feedback" style="display:inline">
+        <input type="hidden" name="verdict" value="wrong">
+        <input type="text" name="reason" placeholder="This is wrong, because..." required style="padding:0.2rem 0.4rem;">
+        <button type="submit">Mark wrong</button>
+      </form>
+    </div>
   </div>
   {{end}}
   {{end}}

@@ -101,3 +101,69 @@ func TestPersonSignalsRoundTripAPIAndHTMLView(t *testing.T) {
 		t.Fatalf("HTML missing persistent synthetic-data watermark")
 	}
 }
+
+func TestFeedbackEndpointsAndBulkConfirmRefusal(t *testing.T) {
+	store := memory.NewStore()
+	ingest := services.NewIngestService(store, 365)
+	ctx := context.Background()
+	sys := models.SystemActor()
+	chroID := uuid.MustParse("11111111-1111-1111-1111-111111111105")
+
+	srv := httpadapter.NewServer(store, ingest)
+
+	for _, path := range []string{
+		"/api/v1/readouts/" + uuid.New().String() + "/confirm-all",
+		"/api/v1/readouts/" + uuid.New().String() + "/bulk-confirm",
+	} {
+		req := httptest.NewRequest(http.MethodPost, path, nil)
+		req.Header.Set("X-Actor-Role", "chro")
+		req.Header.Set("X-Actor-ID", chroID.String())
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("expected 403 refusal on %s, got %d: %s", path, rec.Code, rec.Body.String())
+		}
+	}
+
+	// Setup Ana + readout and test per-claim feedback API
+	anaID := uuid.MustParse("11111111-1111-1111-1111-111111111101")
+	now := time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)
+	if err := store.UpsertPerson(ctx, sys, models.Person{
+		ID: anaID, DisplayName: "Ana Morales", Role: models.RoleEmployee, TeamID: "core-platform", Status: models.PersonActive,
+		NoticeDeliveredAt: &now, NoticeClause: models.VerbatimNoticeClause,
+	}); err != nil {
+		t.Fatalf("upsert ana: %v", err)
+	}
+	if _, err := ingest.IngestSeedJSON(ctx, sys, []byte(`{
+		"signals": [{
+			"person_id": "11111111-1111-1111-1111-111111111101",
+			"source": "github", "signal_type": "pr_authored", "external_id": "seed-fb-1",
+			"source_ref": "https://github/1", "summary": "CSV fix", "feature_key": "EXP-200",
+			"occurred_at": "2026-06-01T10:00:00Z"
+		}]
+	}`)); err != nil {
+		t.Fatalf("ingest: %v", err)
+	}
+	ro, err := services.NewImpactEngine(store).GenerateReadout(ctx, sys, anaID, now.Add(-24*time.Hour), now.Add(24*time.Hour))
+	if err != nil || len(ro.Claims) == 0 {
+		t.Fatalf("generate readout: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/claims/"+ro.Claims[0].ID.String()+"/feedback", strings.NewReader(`{"verdict":"wrong","reason":"Needs co-author credit"}`))
+	req.Header.Set("X-Actor-Role", "chro")
+	req.Header.Set("X-Actor-ID", chroID.String())
+	rec := httptest.NewRecorder()
+	srv.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 feedback, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	calReq := httptest.NewRequest(http.MethodGet, "/api/v1/calibration/judgments", nil)
+	calReq.Header.Set("X-Actor-Role", "chro")
+	calReq.Header.Set("X-Actor-ID", chroID.String())
+	calRec := httptest.NewRecorder()
+	srv.ServeHTTP(calRec, calReq)
+	if calRec.Code != http.StatusOK || !strings.Contains(calRec.Body.String(), "Needs co-author credit") {
+		t.Fatalf("expected calibration judgment in response, got %d: %s", calRec.Code, calRec.Body.String())
+	}
+}
