@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/cgomezluengo/unsung/internal/adapters/connectors/github"
+	"github.com/cgomezluengo/unsung/internal/adapters/connectors/jira"
+	"github.com/cgomezluengo/unsung/internal/adapters/connectors/slack"
 	httpadapter "github.com/cgomezluengo/unsung/internal/adapters/http"
 	"github.com/cgomezluengo/unsung/internal/adapters/memory"
 	"github.com/cgomezluengo/unsung/internal/adapters/postgres"
@@ -45,6 +47,8 @@ func main() {
 
 	ingest := services.NewIngestService(store, models.DefaultRetentionDays)
 	ingest.RegisterConnector(github.NewConnector())
+	ingest.RegisterConnector(jira.NewConnector())
+	ingest.RegisterConnector(slack.NewConnector())
 	if fixtureMode {
 		if err := loadStartupFixtures(ctx, store, ingest, fixtureDir); err != nil {
 			log.Fatalf("load startup fixtures: %v", err)
@@ -148,9 +152,28 @@ func loadStartupFixtures(ctx context.Context, store ports.Store, ingest *service
 			return fmt.Errorf("ingest seed: %w", err)
 		}
 	}
+	for _, cfg := range []models.SourceConfig{
+		{Source: models.SourceGitHub, Enabled: true, AllowedScopes: []string{"acme-robotics/core"}, ManifestScopes: github.NewConnector().Manifest().Scopes},
+		{Source: models.SourceJira, Enabled: true, AllowedScopes: []string{"CORE", "LEGACY"}, DemotedContextOnly: []string{"LEGACY"}, ManifestScopes: jira.NewConnector().Manifest().Scopes},
+		{Source: models.SourceSlack, Enabled: true, AllowedScopes: []string{"#engineering", "#platform"}, ManifestScopes: slack.NewConnector().Manifest().Scopes},
+	} {
+		if err := store.UpsertSourceConfig(ctx, sys, cfg); err != nil {
+			return fmt.Errorf("upsert source config %s: %w", cfg.Source, err)
+		}
+	}
 	if ghBytes, err := os.ReadFile(filepath.Join(dir, "github_fixtures.json")); err == nil {
 		if _, err := ingest.IngestConnectorFixtures(ctx, sys, models.SourceGitHub, ghBytes); err != nil {
 			return fmt.Errorf("ingest github fixtures: %w", err)
+		}
+	}
+	if jiraBytes, err := os.ReadFile(filepath.Join(dir, "jira_fixtures.json")); err == nil {
+		if _, err := ingest.IngestConnectorFixtures(ctx, sys, models.SourceJira, jiraBytes); err != nil {
+			return fmt.Errorf("ingest jira fixtures: %w", err)
+		}
+	}
+	if slackBytes, err := os.ReadFile(filepath.Join(dir, "slack_fixtures.json")); err == nil {
+		if _, err := ingest.IngestConnectorFixtures(ctx, sys, models.SourceSlack, slackBytes); err != nil {
+			return fmt.Errorf("ingest slack fixtures: %w", err)
 		}
 	}
 	return nil

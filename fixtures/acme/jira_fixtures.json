@@ -1,0 +1,76 @@
+{
+  "projects": [
+    { "key": "CORE", "name": "Core Platform" },
+    { "key": "LEGACY", "name": "Legacy Maintenance" },
+    { "key": "SECRET", "name": "Confidential M&A" }
+  ],
+  "issues": [
+    {
+      "key": "EXP-200",
+      "project": "CORE",
+      "type": "Epic",
+      "title": "Export performance overhaul",
+      "assignee": "jira-ana",
+      "labels": ["okr-q2", "customer-request"],
+      "url": "https://jira.acme.example/browse/EXP-200",
+      "updated_at": "2026-06-03T10:00:00Z",
+      "bulk_closed": false
+    },
+    {
+      "key": "EXP-205",
+      "project": "CORE",
+      "type": "Bug",
+      "title": "Timezone offset shifts midnight rollover report",
+      "assignee": "jira-tomas",
+      "labels": ["pre-release-catch"],
+      "url": "https://jira.acme.example/browse/EXP-205",
+      "updated_at": "2026-06-05T14:30:00Z",
+      "bulk_closed": false
+    },
+    {
+      "key": "EXP-210",
+      "project": "CORE",
+      "type": "Story",
+      "title": "Billing webhook retry queue",
+      "assignee": "jira-beto",
+      "labels": ["escalation", "p1"],
+      "known_internally_at": "2026-06-02T09:00:00Z",
+      "url": "https://jira.acme.example/browse/EXP-210",
+      "updated_at": "2026-06-05T12:00:00Z",
+      "bulk_closed": false
+    },
+    {
+      "key": "LEGACY-11",
+      "project": "LEGACY",
+      "type": "Task",
+      "title": "Bulk archive old tickets batch A",
+      "assignee": "jira-beto",
+      "labels": [],
+      "url": "https://jira.acme.example/browse/LEGACY-11",
+      "updated_at": "2026-06-04T08:00:00Z",
+      "bulk_closed": true
+    },
+    {
+      "key": "LEGACY-12",
+      "project": "LEGACY",
+      "type": "Task",
+      "title": "Bulk archive old tickets batch B",
+      "assignee": "",
+      "labels": [],
+      "url": "https://jira.acme.example/browse/LEGACY-12",
+      "updated_at": "2026-06-04T08:01:00Z",
+      "bulk_closed": true
+    },
+    {
+      "key": "SECRET-1",
+      "project": "SECRET",
+      "type": "Task",
+      "title": "Out of scope confidential task",
+      "assignee": "jira-ana",
+      "labels": [],
+      "url": "https://jira.acme.example/browse/SECRET-1",
+      "updated_at": "2026-06-04T09:00:00Z",
+      "bulk_closed": false
+    }
+  ]
+}

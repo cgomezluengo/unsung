@@ -49,6 +49,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /persons/{id}", s.handlePersonPage)
 	s.mux.HandleFunc("GET /admin/identities", s.handleIdentitiesPage)
 	s.mux.HandleFunc("POST /admin/identities/{id}/confirm", s.handleIdentityConfirmForm)
+	s.mux.HandleFunc("GET /admin/sources", s.handleSourcesPage)
+	s.mux.HandleFunc("GET /api/v1/sources", s.handleListSourcesAPI)
+	s.mux.HandleFunc("PUT /api/v1/sources/{source}/scopes", s.handleUpdateSourceScopesAPI)
 	s.mux.HandleFunc("GET /api/v1/persons", s.handleListPersons)
 	s.mux.HandleFunc("GET /api/v1/persons/{id}/signals", s.handlePersonSignals)
 	s.mux.HandleFunc("GET /api/v1/identities", s.handleListIdentities)
@@ -263,6 +266,66 @@ func (s *Server) handleIdentityCorrectAPI(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "confirmed"})
+}
+
+func (s *Server) handleSourcesPage(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	configs, err := s.store.ListSourceConfigs(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	data := map[string]any{
+		"Watermark": models.SyntheticWatermark,
+		"Actor":     actor,
+		"Manifests": s.ingest.ConnectorManifests(),
+		"Configs":   configs,
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.templates.ExecuteTemplate(w, "sources.html", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleListSourcesAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	configs, err := s.store.ListSourceConfigs(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"manifests": s.ingest.ConnectorManifests(),
+		"configs":   configs,
+	})
+}
+
+func (s *Server) handleUpdateSourceScopesAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	if actor.Role != models.RoleCHRO && actor.Role != models.RoleAdmin {
+		writeDomainError(w, models.ErrForbidden)
+		return
+	}
+	src := models.SourceName(r.PathValue("source"))
+	var req struct {
+		Enabled       bool     `json:"enabled"`
+		AllowedScopes []string `json:"allowed_scopes"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid payload"})
+		return
+	}
+	cfg := models.SourceConfig{
+		Source:        src,
+		Enabled:       req.Enabled,
+		AllowedScopes: req.AllowedScopes,
+		UpdatedAt:     time.Now().UTC(),
+	}
+	if err := s.store.UpsertSourceConfig(r.Context(), actor, cfg); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, cfg)
 }
 
 func writeJSON(w http.ResponseWriter, status int, payload any) {

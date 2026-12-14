@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Source Scoping &amp; Hygiene — Unsung</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1a1f2b; line-height: 1.5; }
+    .watermark { background: #fff4d6; border: 1px solid #d99b26; padding: 0.75rem 1rem; border-radius: 6px; font-weight: 600; margin-bottom: 1.5rem; }
+    .card { border: 1px solid #d9e0ea; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+    .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.8rem; background: #eef2f7; margin-right: 0.4rem; }
+    nav a { margin-right: 1rem; color: #0f4c81; text-decoration: none; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div class="watermark">{{.Watermark}}</div>
+  <nav><a href="/">People</a><a href="/admin/identities">Identity Review</a><a href="/admin/sources">Sources &amp; Scoping</a></nav>
+  <h1>Connector Scopes &amp; Data Boundary</h1>
+  {{range .Manifests}}
+  <div class="card">
+    <h3>{{.DisplayName}} <span class="badge">read_only={{.ReadOnly}}</span></h3>
+    <p>{{.Boundary}}</p>
+    <ul>
+      {{range .Scopes}}
+      <li><code>{{.Scope}}</code> — {{.Description}}</li>
+      {{end}}
+    </ul>
+  </div>
+  {{end}}
+  <h2>Active Source Configurations</h2>
+  {{range .Configs}}
+  <div class="card">
+    <strong>{{.Source}}</strong> <span class="badge">enabled={{.Enabled}}</span>
+    <div>Allowed scopes: {{range .AllowedScopes}}<span class="badge">{{.}}</span>{{end}}</div>
+    {{if .DemotedContextOnly}}<div>Demoted context-only (poor hygiene): {{range .DemotedContextOnly}}<span class="badge">{{.}}</span>{{end}}</div>{{end}}
+  </div>
+  {{end}}
+</body>
+</html>
