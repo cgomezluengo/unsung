@@ -6,15 +6,57 @@
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1a1f2b; line-height: 1.5; }
     .watermark { background: #fff4d6; border: 1px solid #d99b26; padding: 0.75rem 1rem; border-radius: 6px; font-weight: 600; margin-bottom: 1.5rem; }
-    .signal { border: 1px solid #d9e0ea; border-radius: 8px; padding: 0.9rem 1rem; margin-bottom: 0.75rem; }
+    .card, .signal { border: 1px solid #d9e0ea; border-radius: 8px; padding: 0.9rem 1rem; margin-bottom: 0.75rem; }
     .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.8rem; background: #eef2f7; margin-right: 0.4rem; }
+    .pending { background: #e8f1ff; color: #164e8c; }
+    .corrected { background: #fde8e8; color: #9b1c1c; }
+    .accurate { background: #def7ec; color: #03543f; }
+    .process { background: #f3f4f6; border-left: 4px solid #6b7280; padding: 0.75rem 1rem; margin-bottom: 0.75rem; }
+    .citation { font-size: 0.88rem; margin-left: 1rem; color: #374151; }
+    .annotation { background: #f9fafb; border-left: 3px solid #0f4c81; padding: 0.4rem 0.75rem; margin-top: 0.5rem; font-size: 0.9rem; }
+    nav a { margin-right: 1rem; color: #0f4c81; text-decoration: none; font-weight: 500; }
   </style>
 </head>
 <body>
   <div class="watermark">{{.Watermark}}</div>
-  <p><a href="/">← Back to people</a></p>
+  <nav>
+    <a href="/">People</a>
+    <a href="/admin/identities">Identity Review</a>
+    <a href="/admin/sources">Sources &amp; Scoping</a>
+  </nav>
   <h1>{{.Person.DisplayName}}</h1>
-  <p>Team: <span class="badge">{{.Person.TeamID}}</span> Status: <span class="badge">{{.Person.Status}}</span></p>
+  <p>Team: <span class="badge">{{.Person.TeamID}}</span> Role: <span class="badge">{{.Person.Role}}</span> Status: <span class="badge">{{.Person.Status}}</span></p>
+
+  {{if .Readout}}
+  <h2>Impact Read-out (Explicit Links Only — No Scores or Rankings)</h2>
+  {{range .Readout.ProcessSignals}}
+  <div class="process">
+    <strong>Process Signal ({{.FeatureKey}}):</strong> {{.Message}}
+    <div><small><a href="{{.SourceRef}}" target="_blank" rel="noopener">{{.SourceRef}}</a></small></div>
+  </div>
+  {{end}}
+  {{range .Readout.Claims}}
+  <div class="card">
+    <div>
+      <span class="badge">{{.Dimension}}</span>
+      {{if .FeatureKey}}<span class="badge">{{.FeatureKey}}</span>{{end}}
+      <span class="badge {{if eq .Status "outcome_pending"}}pending{{end}}">{{.Status}}</span>
+      <span class="badge {{if eq .ConfirmationStatus "wrong"}}corrected{{else if eq .ConfirmationStatus "accurate"}}accurate{{end}}">confirmation={{.ConfirmationStatus}}</span>
+      {{range .ChainRoles}}<span class="badge">role:{{.}}</span>{{end}}
+    </div>
+    <p>{{.Statement}}</p>
+    {{if .CorrectionReason}}<p class="corrected" style="padding:0.4rem 0.6rem;border-radius:4px;">Manager correction: {{.CorrectionReason}}</p>{{end}}
+    <div><strong>Cited Signals (100% Evidence Invariant):</strong></div>
+    {{range .Citations}}
+    <div class="citation">• {{.Excerpt}} — <a href="{{.SourceRef}}" target="_blank" rel="noopener">{{.SourceRef}}</a></div>
+    {{end}}
+    {{range .Annotations}}
+    <div class="annotation"><strong>Employee annotation:</strong> {{.Body}}</div>
+    {{end}}
+  </div>
+  {{end}}
+  {{end}}
+
   <h2>Normalized Signals (Chronological)</h2>
   {{range .Signals}}
   <div class="signal">

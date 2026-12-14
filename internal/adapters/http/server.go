@@ -22,6 +22,7 @@ type Server struct {
 	store     ports.Store
 	ingest    *services.IngestService
 	identity  *services.IdentityService
+	impact    *services.ImpactEngine
 	templates *template.Template
 	mux       *http.ServeMux
 }
@@ -32,6 +33,7 @@ func NewServer(store ports.Store, ingest *services.IngestService) *Server {
 		store:     store,
 		ingest:    ingest,
 		identity:  services.NewIdentityService(store),
+		impact:    services.NewImpactEngine(store),
 		templates: tmpl,
 		mux:       http.NewServeMux(),
 	}
@@ -54,6 +56,9 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("PUT /api/v1/sources/{source}/scopes", s.handleUpdateSourceScopesAPI)
 	s.mux.HandleFunc("GET /api/v1/persons", s.handleListPersons)
 	s.mux.HandleFunc("GET /api/v1/persons/{id}/signals", s.handlePersonSignals)
+	s.mux.HandleFunc("POST /api/v1/persons/{id}/readouts/generate", s.handleGenerateReadoutAPI)
+	s.mux.HandleFunc("GET /api/v1/persons/{id}/readout", s.handleGetReadoutAPI)
+	s.mux.HandleFunc("GET /api/v1/impact-graph/{featureKey}", s.handleImpactGraphAPI)
 	s.mux.HandleFunc("GET /api/v1/identities", s.handleListIdentities)
 	s.mux.HandleFunc("POST /api/v1/identities/{id}/confirm", s.handleIdentityConfirmAPI)
 	s.mux.HandleFunc("POST /api/v1/identities/{id}/correct", s.handleIdentityCorrectAPI)
@@ -179,16 +184,67 @@ func (s *Server) handlePersonPage(w http.ResponseWriter, r *http.Request) {
 		writeDomainError(w, err)
 		return
 	}
+	var readout *models.ImpactReadout
+	if ro, err := s.store.GetLatestReadout(r.Context(), actor, personID); err == nil {
+		readout = &ro
+	}
 	data := map[string]any{
 		"Watermark": models.SyntheticWatermark,
 		"Actor":     actor,
 		"Person":    person,
 		"Signals":   signals,
+		"Readout":   readout,
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.templates.ExecuteTemplate(w, "person.html", data); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 	}
+}
+
+func (s *Server) handleGenerateReadoutAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	personID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid person id"})
+		return
+	}
+	now := time.Now().UTC()
+	ro, err := s.impact.GenerateReadout(r.Context(), actor, personID, now.AddDate(-1, 0, 0), now)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, ro)
+}
+
+func (s *Server) handleGetReadoutAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	personID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid person id"})
+		return
+	}
+	ro, err := s.store.GetLatestReadout(r.Context(), actor, personID)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, ro)
+}
+
+func (s *Server) handleImpactGraphAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	fk := strings.TrimSpace(r.PathValue("featureKey"))
+	if fk == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "featureKey required"})
+		return
+	}
+	graph, err := s.impact.BuildImpactGraph(r.Context(), actor, fk)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, graph)
 }
 
 func (s *Server) handleIdentitiesPage(w http.ResponseWriter, r *http.Request) {

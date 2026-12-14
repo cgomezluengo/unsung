@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/cgomezluengo/unsung/internal/adapters/connectors/customer"
 	"github.com/cgomezluengo/unsung/internal/adapters/connectors/github"
 	"github.com/cgomezluengo/unsung/internal/adapters/connectors/jira"
 	"github.com/cgomezluengo/unsung/internal/adapters/connectors/slack"
@@ -49,6 +50,7 @@ func main() {
 	ingest.RegisterConnector(github.NewConnector())
 	ingest.RegisterConnector(jira.NewConnector())
 	ingest.RegisterConnector(slack.NewConnector())
+	ingest.RegisterConnector(customer.NewConnector())
 	if fixtureMode {
 		if err := loadStartupFixtures(ctx, store, ingest, fixtureDir); err != nil {
 			log.Fatalf("load startup fixtures: %v", err)
@@ -156,6 +158,7 @@ func loadStartupFixtures(ctx context.Context, store ports.Store, ingest *service
 		{Source: models.SourceGitHub, Enabled: true, AllowedScopes: []string{"acme-robotics/core"}, ManifestScopes: github.NewConnector().Manifest().Scopes},
 		{Source: models.SourceJira, Enabled: true, AllowedScopes: []string{"CORE", "LEGACY"}, DemotedContextOnly: []string{"LEGACY"}, ManifestScopes: jira.NewConnector().Manifest().Scopes},
 		{Source: models.SourceSlack, Enabled: true, AllowedScopes: []string{"#engineering", "#platform"}, ManifestScopes: slack.NewConnector().Manifest().Scopes},
+		{Source: models.SourceCustomer, Enabled: true, AllowedScopes: []string{"zendesk"}, ManifestScopes: customer.NewConnector().Manifest().Scopes},
 	} {
 		if err := store.UpsertSourceConfig(ctx, sys, cfg); err != nil {
 			return fmt.Errorf("upsert source config %s: %w", cfg.Source, err)
@@ -174,6 +177,22 @@ func loadStartupFixtures(ctx context.Context, store ports.Store, ingest *service
 	if slackBytes, err := os.ReadFile(filepath.Join(dir, "slack_fixtures.json")); err == nil {
 		if _, err := ingest.IngestConnectorFixtures(ctx, sys, models.SourceSlack, slackBytes); err != nil {
 			return fmt.Errorf("ingest slack fixtures: %w", err)
+		}
+	}
+	if custBytes, err := os.ReadFile(filepath.Join(dir, "customer_feedback_fixtures.json")); err == nil {
+		if _, err := ingest.IngestConnectorFixtures(ctx, sys, models.SourceCustomer, custBytes); err != nil {
+			return fmt.Errorf("ingest customer fixtures: %w", err)
+		}
+	}
+	impactEngine := services.NewImpactEngine(store)
+	now := time.Now().UTC()
+	for _, p := range roster.Persons {
+		if p.Status == models.PersonActive && (p.Role == models.RoleEmployee || p.Role == models.RoleManager) {
+			if _, err := store.GetLatestReadout(ctx, sys, p.ID); err == models.ErrNotFound {
+				if _, err := impactEngine.GenerateReadout(ctx, sys, p.ID, now.AddDate(-1, 0, 0), now); err != nil {
+					return fmt.Errorf("generate demo readout for %s: %w", p.DisplayName, err)
+				}
+			}
 		}
 	}
 	return nil

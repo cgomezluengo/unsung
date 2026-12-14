@@ -62,14 +62,14 @@ func (s *Store) ApplyMigrations(ctx context.Context, migrationsDir string) error
 	return nil
 }
 
-func (s *Store) withActorTx(ctx context.Context, actor models.ActorContext, fn func(pgx.Tx) error) error {
+func (s *Store) withActorTx(ctx context.Context, actor models.ActorContext, fn func(pgx.Tx) error) (retErr error) {
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{})
 	if err != nil {
 		return err
 	}
 	defer func() {
-		if rbErr := tx.Rollback(ctx); rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) {
-			_ = rbErr // transaction already failed or committed; cannot propagate from defer without overwriting
+		if rbErr := tx.Rollback(ctx); rbErr != nil && !errors.Is(rbErr, pgx.ErrTxClosed) && retErr == nil {
+			retErr = rbErr
 		}
 	}()
 
