@@ -26,6 +26,7 @@ type Server struct {
 	feedback  *services.FeedbackService
 	gov       *services.GovernanceService
 	emp       *services.EmployeeService
+	retention *services.RetentionService
 	templates *template.Template
 	mux       *http.ServeMux
 }
@@ -40,6 +41,7 @@ func NewServer(store ports.Store, ingest *services.IngestService) *Server {
 		feedback:  services.NewFeedbackService(store),
 		gov:       services.NewGovernanceService(store),
 		emp:       services.NewEmployeeService(store),
+		retention: services.NewRetentionService(store),
 		templates: tmpl,
 		mux:       http.NewServeMux(),
 	}
@@ -60,11 +62,21 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /views/team", s.handleTeamViewPage)
 	s.mux.HandleFunc("GET /views/ceo", s.handleCEOViewPage)
 	s.mux.HandleFunc("GET /admin/audit", s.handleAuditPage)
+	s.mux.HandleFunc("GET /admin/compliance", s.handleCompliancePage)
 	s.mux.HandleFunc("GET /admin/identities", s.handleIdentitiesPage)
 	s.mux.HandleFunc("POST /admin/identities/{id}/confirm", s.handleIdentityConfirmForm)
 	s.mux.HandleFunc("GET /admin/sources", s.handleSourcesPage)
 	s.mux.HandleFunc("GET /api/v1/sources", s.handleListSourcesAPI)
 	s.mux.HandleFunc("PUT /api/v1/sources/{source}/scopes", s.handleUpdateSourceScopesAPI)
+	s.mux.HandleFunc("POST /api/v1/sources/{source}/disconnect", s.handleDisconnectSourceAPI)
+	s.mux.HandleFunc("GET /api/v1/retention", s.handleGetRetentionAPI)
+	s.mux.HandleFunc("PUT /api/v1/retention", s.handleUpdateRetentionAPI)
+	s.mux.HandleFunc("POST /api/v1/retention/purge", s.handlePurgeRetentionAPI)
+	s.mux.HandleFunc("GET /api/v1/litigation-holds", s.handleListHoldsAPI)
+	s.mux.HandleFunc("POST /api/v1/litigation-holds", s.handleCreateHoldAPI)
+	s.mux.HandleFunc("POST /api/v1/litigation-holds/{id}/release", s.handleReleaseHoldAPI)
+	s.mux.HandleFunc("POST /api/v1/persons/{id}/depart", s.handleDepartPersonAPI)
+	s.mux.HandleFunc("DELETE /api/v1/persons/{id}", s.handleDeletePersonAPI)
 	s.mux.HandleFunc("GET /api/v1/persons", s.handleListPersons)
 	s.mux.HandleFunc("GET /api/v1/persons/{id}/signals", s.handlePersonSignals)
 	s.mux.HandleFunc("POST /api/v1/persons/{id}/readouts/generate", s.handleGenerateReadoutAPI)
@@ -564,6 +576,147 @@ func (s *Server) handleAnnotateClaimForm(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	http.Redirect(w, r, "/me", http.StatusSeeOther)
+}
+
+func (s *Server) handleCompliancePage(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	pol, err := s.retention.GetPolicy(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	holds, err := s.retention.ListHolds(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := s.templates.ExecuteTemplate(w, "compliance.html", map[string]any{
+		"Watermark": models.SyntheticWatermark,
+		"Policy":    pol,
+		"Holds":     holds,
+		"Manifests": s.ingest.ConnectorManifests(),
+	}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+	}
+}
+
+func (s *Server) handleGetRetentionAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	pol, err := s.retention.GetPolicy(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, pol)
+}
+
+func (s *Server) handleUpdateRetentionAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	var req struct {
+		RetentionDays int `json:"retention_days"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		return
+	}
+	if err := s.retention.SetRetentionDays(r.Context(), actor, req.RetentionDays, time.Now().UTC()); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"retention_days": req.RetentionDays})
+}
+
+func (s *Server) handlePurgeRetentionAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	purged, err := s.retention.RunRoutinePurge(r.Context(), actor, time.Now().UTC())
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"purged_count": purged})
+}
+
+func (s *Server) handleListHoldsAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	holds, err := s.retention.ListHolds(r.Context(), actor)
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"litigation_holds": holds})
+}
+
+func (s *Server) handleCreateHoldAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	var req struct {
+		ScopeType string     `json:"scope_type"`
+		PersonID  *uuid.UUID `json:"person_id,omitempty"`
+		Reason    string     `json:"reason"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		return
+	}
+	hold, err := s.retention.CreateHold(r.Context(), actor, req.ScopeType, req.PersonID, req.Reason, time.Now().UTC())
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, hold)
+}
+
+func (s *Server) handleReleaseHoldAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	holdID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid hold id"})
+		return
+	}
+	if err := s.retention.ReleaseHold(r.Context(), actor, holdID, time.Now().UTC()); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "released"})
+}
+
+func (s *Server) handleDisconnectSourceAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	src := models.SourceName(r.PathValue("source"))
+	removed, err := s.retention.DisconnectSource(r.Context(), actor, src, time.Now().UTC())
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"source": src, "removed_signals": removed})
+}
+
+func (s *Server) handleDepartPersonAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	personID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid person id"})
+		return
+	}
+	if err := s.retention.MarkDeparted(r.Context(), actor, personID, time.Now().UTC()); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "departed"})
+}
+
+func (s *Server) handleDeletePersonAPI(w http.ResponseWriter, r *http.Request) {
+	actor := s.actorFromRequest(r)
+	personID, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid person id"})
+		return
+	}
+	if err := s.retention.DeletePerson(r.Context(), actor, personID, time.Now().UTC()); err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
 func (s *Server) handleIdentitiesPage(w http.ResponseWriter, r *http.Request) {

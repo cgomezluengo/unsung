@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Compliance, Retention &amp; Litigation Holds — Unsung</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1a1f2b; line-height: 1.5; }
+    .watermark { background: #fff4d6; border: 1px solid #d99b26; padding: 0.75rem 1rem; border-radius: 6px; font-weight: 600; margin-bottom: 1.5rem; }
+    .card { border: 1px solid #d9e0ea; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1rem; }
+    .badge { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.8rem; background: #eef2f7; margin-right: 0.4rem; }
+    nav a { margin-right: 1rem; color: #0f4c81; text-decoration: none; font-weight: 500; }
+  </style>
+</head>
+<body>
+  <div class="watermark">{{.Watermark}}</div>
+  <nav><a href="/">People</a><a href="/admin/sources">Sources &amp; Scoping</a><a href="/admin/audit">Audit Log</a><a href="/admin/compliance">Compliance &amp; Retention</a></nav>
+  <h1>Data Lifecycle, Retention &amp; Compliance Review</h1>
+
+  <div class="card">
+    <h3>Routine Retention Schedule (ADR-0007)</h3>
+    <p>Signals &amp; evidence excerpts retention: <strong>{{.Policy.RetentionDays}} days</strong> (12 months max; configurable down only; never event-triggered). Departed staff grace window: <strong>{{.Policy.DepartedGraceDays}} days</strong>.</p>
+  </div>
+
+  <div class="card">
+    <h3>Litigation Hold Overrides</h3>
+    {{range .Holds}}
+    <div>
+      <span class="badge">scope={{.ScopeType}}</span>
+      <span class="badge">active={{.Active}}</span>
+      {{.Reason}}
+    </div>
+    {{else}}
+    <p>No litigation holds recorded.</p>
+    {{end}}
+  </div>
+
+  <div class="card">
+    <h3>Live Connector Scope &amp; Data Boundary Summary</h3>
+    {{range .Manifests}}
+    <div style="margin-bottom:0.75rem;">
+      <strong>{{.DisplayName}}</strong> (read_only={{.ReadOnly}}) — {{.Boundary}}
+      <div>Scopes: {{range .Scopes}}<code>{{.Scope}}</code> {{end}}</div>
+    </div>
+    {{end}}
+  </div>
+</body>
+</html>
