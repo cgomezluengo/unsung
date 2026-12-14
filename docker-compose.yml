@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-unsung}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-unsung}
+      POSTGRES_DB: ${POSTGRES_DB:-unsung}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - unsung_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-unsung} -d ${POSTGRES_DB:-unsung}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  app:
+    build: .
+    image: ghcr.io/cgomezluengo/unsung:latest
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: "8080"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-unsung}:${POSTGRES_PASSWORD:-unsung}@db:5432/${POSTGRES_DB:-unsung}?sslmode=disable"
+      FIXTURE_MODE: "true"
+      FIXTURE_DIR: "/app/fixtures/acme"
+      MIGRATIONS_DIR: "/app/migrations"
+    ports:
+      - "${APP_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  watchtower:
+    image: containrrr/watchtower:latest
+    profiles: ["prod"]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    command: --interval 300 --cleanup
+
+volumes:
+  unsung_pgdata:

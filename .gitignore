@@ -1,0 +1,18 @@
+# Binaries & build artifacts
+/bin/
+/dist/
+unsung
+*.exe
+*.test
+*.out
+coverage.txt
+
+# Environment & local secrets
+.env
+.env.local
+
+# OS & Editor
+.DS_Store
+.idea/
+.vscode/
+*.swp
